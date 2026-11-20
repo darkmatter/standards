@@ -1,8 +1,9 @@
 # standards
 
 Shared [adhere](https://github.com/darkmatter/adhere) rules for darkmatter's
-repositories. Each rule is a Markdown file in `.adhere/`, and a repo that
-copies it in has Jev judge its files against it when it runs `adhere lint`.
+repositories. Each rule is a directory in `.adhere/rules/` that holds a
+`RULE.md`, or a `RULE.ts`, and a repo that copies it in has Jev judge its
+files against it when it runs `adhere lint`.
 
 ## Use these rules
 
@@ -15,13 +16,14 @@ adhere install darkmatter/standards/style
 adhere install darkmatter/standards/style/prefer-small-files
 ```
 
-The copies land in `.adhere/darkmatter/standards/` and are that repo's own from then
+The copies land in `.adhere/rules/darkmatter/standards/` and are that repo's own from then
 on, to edit or to start other rules from. To take a later version of a rule,
 install it again with `--force`, which overwrites local edits.
 
 ## Add a rule
 
-Add a Markdown file under `.adhere/<topic>/`; its path is its id. See
+Add a directory under `.adhere/rules/<topic>/` with the rule in a `RULE.md`;
+its path is the rule's id. See
 [Rules as Markdown files](https://github.com/darkmatter/adhere#rules-as-markdown-files)
 and the [rule writing tips](https://github.com/darkmatter/adhere#rule-writing-tips).
 `adhere validate` checks each rule's wording and asks Jev whether any two
@@ -54,8 +56,12 @@ Deploying again updates the secret, as after rotating the key.
   - [`design`](#adhere-topic-design)
     - [`design/effect-declared-dependencies`](#adhere-rule-design-effect-declared-dependencies)
     - [`design/no-speculative-edge-cases`](#adhere-rule-design-no-speculative-edge-cases)
+  - [`modules`](#adhere-topic-modules)
+    - [`modules/namespace-imports`](#adhere-rule-modules-namespace-imports)
   - [`style`](#adhere-topic-style)
+    - [`style/name-domain-actions`](#adhere-rule-style-name-domain-actions)
     - [`style/one-idea-per-line`](#adhere-rule-style-one-idea-per-line)
+    - [`style/prefer-small-files`](#adhere-rule-style-prefer-small-files)
 - [Lint settings](#adhere-lint-settings)
 - [Custom lint plugins](#adhere-custom-lint-plugins)
 
@@ -70,7 +76,7 @@ Deploying again updates the secret, as after rotating the key.
 <a id="adhere-rule-ci-use-self-hosted-runners"></a>
 
 <details>
-<summary><strong>A workflow job must run on a self-hosted runner label (linux, macos, arc, arc-dind, kvm, or arc-kvm), never on a GitHub-hosted runner such as ubuntu-latest.</strong> <code>ci/use-self-hosted-runners</code></summary>
+<summary><strong>A workflow job in a private repository must run on a self-hosted runner label (linux, macos, arc, arc-dind, kvm, or arc-kvm), never on a GitHub-hosted runner such as ubuntu-latest. Jobs in public repositories may use any runner. In a private repository, a job that publishes to npm through npm trusted publishing may name a GitHub-hosted label that no self-hosted runner available to the repository carries, such as ubuntu-24.04, with a comment beside runs-on saying why.</strong> <code>ci/use-self-hosted-runners</code></summary>
 
 The organization runs its own runners, labeled `linux`, `macos`, `arc`,
 `arc-dind`, `kvm`, and `arc-kvm`. A job's `runs-on` names one of them, alone or
@@ -81,6 +87,44 @@ GitHub-hosted. The rule covers workflow YAML anywhere: in `.github/workflows/`,
 in strings that generate a workflow, and in docs that show one. A `runs-on`
 that comes from a matrix or expression breaks the rule if any value it can take
 is a GitHub-hosted label.
+
+The rule applies to workflows that run in a private repository. A workflow
+that runs in a public repository may use any runner, GitHub-hosted ones
+included: standard GitHub-hosted runners cost nothing in public repositories
+(https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+A workflow file stored in one repository but run in another, such as a
+monorepo folder exported to its own repository, follows the visibility of the
+repository it runs in. In any repository, `runs-on: ubuntu-latest` may still
+land on darkmatter's self-hosted `arc-ubuntu` pool, which carries that label
+for every repository; a job that must run on GitHub's own machines names a
+versioned label such as `ubuntu-24.04`.
+
+In a private repository, one kind of job may still use a GitHub-hosted
+runner: a job that publishes to npm through npm trusted publishing, with a
+comment beside `runs-on` that says why.
+Such a job signs in to npm with its OIDC token (`id-token: write`, granted on
+the job or on the workflow) instead of a stored npm token. npm accepts trusted
+publishing only from GitHub-hosted runners
+(https://docs.npmjs.com/trusted-publishers). The job names a GitHub-hosted
+label that no self-hosted runner available to the repository carries, such as
+`ubuntu-24.04`. It cannot use `ubuntu-latest` when a self-hosted runner also
+carries that label, as darkmatter's `arc-ubuntu` pool does: the job then runs
+on that runner, where trusted publishing fails. The exception looks like this:
+
+```yaml
+jobs:
+  publish:
+    # npm trusted publishing works only on GitHub-hosted runners. Not
+    # ubuntu-latest: darkmatter's self-hosted arc-ubuntu pool carries it too.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      # No --provenance: npm refuses provenance from private repositories.
+      - run: npm publish
+```
 
 <a id="adhere-heading-ci-use-self-hosted-runners-must"></a>
 
@@ -97,6 +141,8 @@ jobs:
 <a id="adhere-heading-ci-use-self-hosted-runners-never"></a>
 
 ##### Never
+
+In a private repository:
 
 ```yaml
 jobs:
@@ -239,9 +285,58 @@ Source: [`design/no-speculative-edge-cases`](./.adhere/rules/design/no-speculati
 
 **[↑ Back to contents](#adhere-contents)**
 
+<a id="adhere-topic-modules"></a>
+
+#### modules
+
+<a id="adhere-rule-modules-namespace-imports"></a>
+
+<details>
+<summary><strong>TypeScript rule</strong> <code>modules/namespace-imports</code></summary>
+
+This rule is TypeScript, so the guide does not read or run it: [`modules/namespace-imports`](./.adhere/rules/modules/namespace-imports/RULE.ts).
+
+</details>
+
+**[↑ Back to contents](#adhere-contents)**
+
 <a id="adhere-topic-style"></a>
 
 #### style
+
+<a id="adhere-rule-style-name-domain-actions"></a>
+
+<details>
+<summary><strong>A function must be named after the domain action it performs, never after a generic verb like handle.</strong> <code>style/name-domain-actions</code></summary>
+
+<a id="adhere-heading-style-name-domain-actions-must"></a>
+
+##### Must
+
+```ts
+export const loadCustomerProfile = (customerId: CustomerId) =>
+  Effect.gen(function* () {
+    return yield* CustomerStore.find(customerId);
+  });
+```
+
+<a id="adhere-heading-style-name-domain-actions-never"></a>
+
+##### Never
+
+The code under Never shows what a violation looks like. It is optional, and a
+rule can have it without the code under Must.
+
+```ts
+export const handle = (id: string) =>
+  Effect.gen(function* () {
+    return yield* CustomerStore.find(id);
+  });
+```
+
+Source: [`style/name-domain-actions`](./.adhere/rules/style/name-domain-actions/RULE.md).
+
+</details>
 
 <a id="adhere-rule-style-one-idea-per-line"></a>
 
@@ -306,6 +401,38 @@ if (name.startsWith("node:") || name.startsWith("bun:") || builtinModules.includ
 ```
 
 Source: [`style/one-idea-per-line`](./.adhere/rules/style/one-idea-per-line/RULE.md).
+
+</details>
+
+<a id="adhere-rule-style-prefer-small-files"></a>
+
+<details>
+<summary><strong>A file should be small and focused, with one primary responsibility, and should not mix unrelated concerns.</strong> <code>style/prefer-small-files</code></summary>
+
+A guideline, so its description and its headings say should and should not. A
+rule that must hold says must and never instead, as name-domain-actions does.
+Use this rule as a template for repository-specific conventions.
+
+<a id="adhere-heading-style-prefer-small-files-should"></a>
+
+##### Should
+
+```ts
+export const parsePort = (value: string) =>
+  Port.make(Number.parseInt(value, 10));
+```
+
+<a id="adhere-heading-style-prefer-small-files-should-not"></a>
+
+##### Should not
+
+```ts
+export const parsePort = (value: string) => Port.make(Number.parseInt(value, 10));
+export const sendWelcomeEmail = (to: Email) => Mailer.send(to, welcomeTemplate);
+export const renderInvoice = (invoice: Invoice) => Html.table(invoice.lines);
+```
+
+Source: [`style/prefer-small-files`](./.adhere/rules/style/prefer-small-files/RULE.md).
 
 </details>
 

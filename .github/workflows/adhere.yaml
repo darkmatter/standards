@@ -7,9 +7,14 @@ on:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: arc
     steps:
       - uses: actions/checkout@v4
+      # The arc runner image keeps Node in a tool cache that is not on PATH
+      # until setup-node runs, and `npx` below needs it.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - run: npx --yes @drkmttr/adhere validate
         env:
           TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
