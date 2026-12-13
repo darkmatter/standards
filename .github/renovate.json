@@ -1,0 +1,7 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "darkmatter/standards is exported from the standards/ folder of darkmatter/internal, whose root catalog chooses its dependency versions, so Renovate stays off here."
+  ],
+  "enabled": false
+}
