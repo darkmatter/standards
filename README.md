@@ -67,6 +67,9 @@ Deploying again updates the secret, as after rotating the key.
     - [`effect/transport-behind-a-client`](#adhere-rule-effect-transport-behind-a-client)
   - [`modules`](#adhere-topic-modules)
     - [`modules/namespace-imports`](#adhere-rule-modules-namespace-imports)
+  - [`sops`](#adhere-topic-sops)
+    - [`sops/label-age-recipients`](#adhere-rule-sops-label-age-recipients)
+    - [`sops/no-redundant-creation-rules`](#adhere-rule-sops-no-redundant-creation-rules)
   - [`style`](#adhere-topic-style)
     - [`style/name-domain-actions`](#adhere-rule-style-name-domain-actions)
     - [`style/one-idea-per-line`](#adhere-rule-style-one-idea-per-line)
@@ -766,6 +769,30 @@ Source: [`effect/transport-behind-a-client`](./.adhere/rules/effect/transport-be
 <summary><strong>TypeScript rule</strong> <code>modules/namespace-imports</code></summary>
 
 This rule is TypeScript, so the guide does not read or run it: [`modules/namespace-imports`](./.adhere/rules/modules/namespace-imports/RULE.ts).
+
+</details>
+
+**[↑ Back to contents](#adhere-contents)**
+
+<a id="adhere-topic-sops"></a>
+
+#### sops
+
+<a id="adhere-rule-sops-label-age-recipients"></a>
+
+<details>
+<summary><strong>TypeScript rule</strong> <code>sops/label-age-recipients</code></summary>
+
+This rule is TypeScript, so the guide does not read or run it: [`sops/label-age-recipients`](./.adhere/rules/sops/label-age-recipients/RULE.ts).
+
+</details>
+
+<a id="adhere-rule-sops-no-redundant-creation-rules"></a>
+
+<details>
+<summary><strong>TypeScript rule</strong> <code>sops/no-redundant-creation-rules</code></summary>
+
+This rule is TypeScript, so the guide does not read or run it: [`sops/no-redundant-creation-rules`](./.adhere/rules/sops/no-redundant-creation-rules/RULE.ts).
 
 </details>
 
