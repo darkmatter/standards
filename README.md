@@ -56,6 +56,15 @@ Deploying again updates the secret, as after rotating the key.
   - [`design`](#adhere-topic-design)
     - [`design/effect-declared-dependencies`](#adhere-rule-design-effect-declared-dependencies)
     - [`design/no-speculative-edge-cases`](#adhere-rule-design-no-speculative-edge-cases)
+  - [`effect`](#adhere-topic-effect)
+    - [`effect/errors-told-apart-by-tag`](#adhere-rule-effect-errors-told-apart-by-tag)
+    - [`effect/layers-wired-at-the-entry-point`](#adhere-rule-effect-layers-wired-at-the-entry-point)
+    - [`effect/modules-named-after-concepts`](#adhere-rule-effect-modules-named-after-concepts)
+    - [`effect/operations-belong-to-services`](#adhere-rule-effect-operations-belong-to-services)
+    - [`effect/pure-steps-at-module-scope`](#adhere-rule-effect-pure-steps-at-module-scope)
+    - [`effect/repeat-with-a-schedule`](#adhere-rule-effect-repeat-with-a-schedule)
+    - [`effect/tests-swap-layers`](#adhere-rule-effect-tests-swap-layers)
+    - [`effect/transport-behind-a-client`](#adhere-rule-effect-transport-behind-a-client)
   - [`modules`](#adhere-topic-modules)
     - [`modules/namespace-imports`](#adhere-rule-modules-namespace-imports)
   - [`style`](#adhere-topic-style)
@@ -280,6 +289,468 @@ const specifierOf = (token: Token): string => {
 ```
 
 Source: [`design/no-speculative-edge-cases`](./.adhere/rules/design/no-speculative-edge-cases/RULE.md).
+
+</details>
+
+**[↑ Back to contents](#adhere-contents)**
+
+<a id="adhere-topic-effect"></a>
+
+#### effect
+
+<a id="adhere-rule-effect-errors-told-apart-by-tag"></a>
+
+<details>
+<summary><strong>Code that acts on which typed error it got must tell them apart by <code>_tag</code>, with <code>Effect.catchTag</code>, <code>Match</code>, or a record keyed by tag, never by a chain of <code>instanceof</code> checks or by the text of a message.</strong> <code>effect/errors-told-apart-by-tag</code></summary>
+
+The compiler knows every tag an effect can fail with. A record keyed by tag, or
+`Effect.catchTags`, is checked against that list, so an error that was renamed
+or added shows up as a type error. A chain of `instanceof` checks is not, and
+falls through to its last branch without a word.
+
+An error that carries no tag, such as one that a library throws, is out of
+scope, and so is a check that turns an unknown `cause` into a typed error.
+
+<a id="adhere-heading-effect-errors-told-apart-by-tag-must"></a>
+
+##### Must
+
+```ts
+const STATUS: { readonly [Tag in BillingError["_tag"]]: number } = {
+  InvoiceNotFound: 404,
+  InvoiceSettled: 409,
+  StoreUnavailable: 503,
+};
+
+const toResponse = (error: BillingError) =>
+  HttpServerResponse.text(error.message, { status: STATUS[error._tag] });
+```
+
+<a id="adhere-heading-effect-errors-told-apart-by-tag-never"></a>
+
+##### Never
+
+```ts
+const toResponse = (error: BillingError) => {
+  if (error instanceof InvoiceNotFound) return HttpServerResponse.text(error.message, { status: 404 });
+  if (error instanceof InvoiceSettled) return HttpServerResponse.text(error.message, { status: 409 });
+  return HttpServerResponse.text("unavailable", { status: 503 });
+};
+```
+
+Source: [`effect/errors-told-apart-by-tag`](./.adhere/rules/effect/errors-told-apart-by-tag/RULE.md).
+
+</details>
+
+<a id="adhere-rule-effect-layers-wired-at-the-entry-point"></a>
+
+<details>
+<summary><strong>What stands behind each service must be said once, as one <code>Layer</code> where the program starts, never by building a <code>Context</code> by hand, adding implementations to it one at a time, or providing services separately inside handlers.</strong> <code>effect/layers-wired-at-the-entry-point</code></summary>
+
+One `Layer` at the entry point is the list of what is behind each service. It
+is the one place to read, and the one place to change when a database or a
+cache is replaced. A `Context` put together by hand says the same thing in
+pieces, and each handler that provides its own piece can get it wrong.
+
+These do not break the rule:
+
+- A service's module that exports its own `layer`, with the services it needs
+  left as requirements.
+- A layer that provides a detail no caller would replace, such as the web
+  platform's own digest or a binding that only this layer uses.
+- An adapter that captures the running fiber's context, with
+  `Effect.context`, to run effects from a library's callback.
+- A test, or a value that exists only inside one request, such as the request
+  itself or the signed-in user.
+
+<a id="adhere-heading-effect-layers-wired-at-the-entry-point-must"></a>
+
+##### Must
+
+```ts
+const Live = Billing.layer.pipe(
+  Layer.provide([
+    InvoiceStore.layer.pipe(Layer.provide(Database.layer)),
+    Mailer.layer,
+  ]),
+);
+
+export default Worker.make(Effect.provide(BillingServer.make, Live));
+```
+
+<a id="adhere-heading-effect-layers-wired-at-the-entry-point-never"></a>
+
+##### Never
+
+```ts
+export default Worker.make(
+  Effect.gen(function* () {
+    const storage = Context.make(SqlClient, yield* database).pipe(
+      Context.add(Cache, yield* cache),
+    );
+    const services = Context.add(storage, Mailer, yield* mailer);
+    return {
+      fetch: (request: Request) =>
+        serveBilling(request).pipe(
+          Effect.provideService(Version, { id: VERSION }),
+          Effect.provide(services),
+        ),
+    };
+  }),
+);
+```
+
+Source: [`effect/layers-wired-at-the-entry-point`](./.adhere/rules/effect/layers-wired-at-the-entry-point/RULE.md).
+
+</details>
+
+<a id="adhere-rule-effect-modules-named-after-concepts"></a>
+
+<details>
+<summary><strong>TypeScript rule</strong> <code>effect/modules-named-after-concepts</code></summary>
+
+This rule is TypeScript, so the guide does not read or run it: [`effect/modules-named-after-concepts`](./.adhere/rules/effect/modules-named-after-concepts/RULE.ts).
+
+</details>
+
+<a id="adhere-rule-effect-operations-belong-to-services"></a>
+
+<details>
+<summary><strong>An operation on a database, a cache, a queue, or an external API must be a method of a <code>Context.Service</code> whose layer takes the clients it needs once, never an exported function that yields the client again on every call.</strong> <code>effect/operations-belong-to-services</code></summary>
+
+An exported function that yields `SqlClient` puts `SqlClient` in the type of
+everything that calls it, so every caller, up to the entry point, has to know
+that there is a database behind it. A service takes the client once, in its
+layer. Its methods need nothing, and a caller sees only the service.
+
+These do not break the rule:
+
+- The constructor of a service, which yields clients as its layer is built.
+- A program that yields services of the application, such as `InvoiceStore` or
+  `Mailer`, to put them together. The rule is about the clients under those.
+- An entry point, a command, a script, or a migration.
+- A function that takes the client as an argument. It is a part of the service
+  whose layer calls it, kept in a file of its own.
+- A pure function, and a function that only builds a value for a client, such
+  as a request or a query.
+
+<a id="adhere-heading-effect-operations-belong-to-services-must"></a>
+
+##### Must
+
+```ts
+export class InvoiceStore extends Context.Service<
+  InvoiceStore,
+  {
+    readonly find: (id: InvoiceId) => Effect.Effect<Invoice, InvoiceNotFound>;
+    readonly markPaid: (id: InvoiceId) => Effect.Effect<void, InvoiceNotFound>;
+  }
+>()("@app/InvoiceStore") {}
+
+const make = Effect.gen(function* () {
+  const sql = yield* SqlClient;
+
+  const find = Effect.fn("InvoiceStore.find")(function* (id: InvoiceId) {
+    const rows = yield* sql`SELECT * FROM invoices WHERE id = ${id}`;
+    return yield* decodeInvoice(id, rows);
+  });
+
+  const markPaid = Effect.fn("InvoiceStore.markPaid")(function* (id: InvoiceId) {
+    yield* find(id);
+    yield* sql`UPDATE invoices SET paid = 1 WHERE id = ${id}`;
+  });
+
+  return InvoiceStore.of({ find, markPaid });
+});
+
+export const layer = Layer.effect(InvoiceStore, make);
+```
+
+<a id="adhere-heading-effect-operations-belong-to-services-never"></a>
+
+##### Never
+
+```ts
+export const findInvoice = Effect.fn("findInvoice")(function* (id: InvoiceId) {
+  const sql = yield* SqlClient;
+  const rows = yield* sql`SELECT * FROM invoices WHERE id = ${id}`;
+  return yield* decodeInvoice(id, rows);
+});
+
+export const markPaid = Effect.fn("markPaid")(function* (id: InvoiceId) {
+  const sql = yield* SqlClient;
+  yield* findInvoice(id);
+  yield* sql`UPDATE invoices SET paid = 1 WHERE id = ${id}`;
+});
+```
+
+Source: [`effect/operations-belong-to-services`](./.adhere/rules/effect/operations-belong-to-services/RULE.md).
+
+</details>
+
+<a id="adhere-rule-effect-pure-steps-at-module-scope"></a>
+
+<details>
+<summary><strong>A step of a service that uses none of its dependencies, such as checking that an answer is complete or converting it to another shape, must be a named function at module scope, never be written out inside a closure of the constructor.</strong> <code>effect/pure-steps-at-module-scope</code></summary>
+
+A constructor holds the closures that use what the service took. A check or a
+conversion uses none of it, nor of the service's settings, so it can stand on
+its own, with a name that says what it does and a test of its own. One short
+expression, such as a cache key or a single field, is no step.
+
+<a id="adhere-heading-effect-pure-steps-at-module-scope-must"></a>
+
+##### Must
+
+```ts
+const isComplete = (days: ReadonlyArray<Reading>, month: Month) =>
+  days.length === Month.length(month) && days.every(isInOrder);
+
+const toReport = (days: ReadonlyArray<Reading>, month: Month): Report => ({
+  month,
+  mean: Number.mean(days.map(({ celsius }) => celsius)),
+});
+
+const make = Effect.gen(function* () {
+  const archive = yield* WeatherArchive;
+  const reports = yield* ReportCache;
+
+  const summarize = Effect.fnUntraced(function* (month: Month) {
+    const days = yield* archive.readings(month);
+    if (!isComplete(days, month)) return yield* new MissingReadings({ month });
+    return toReport(days, month);
+  });
+
+  const monthly = Effect.fn("Weather.monthly")((month: Month) =>
+    reports.remember(month, summarize(month)),
+  );
+
+  return Weather.of({ monthly });
+});
+```
+
+<a id="adhere-heading-effect-pure-steps-at-module-scope-never"></a>
+
+##### Never
+
+```ts
+const make = Effect.gen(function* () {
+  const archive = yield* WeatherArchive;
+  const reports = yield* ReportCache;
+
+  const summarize = Effect.fnUntraced(function* (month: Month) {
+    const days = yield* archive.readings({ type: "month", month, unit: "celsius" });
+    const isComplete =
+      days.length === Month.length(month) &&
+      days.every((day, index) => day.date === Month.day(month, index));
+    if (!isComplete) return yield* new MissingReadings({ month });
+    const total = days.reduce((sum, { celsius }) => sum + celsius, 0);
+    return { month, mean: total / days.length };
+  });
+
+  const monthly = Effect.fn("Weather.monthly")((month: Month) =>
+    reports.remember(month, summarize(month)),
+  );
+
+  return Weather.of({ monthly });
+});
+```
+
+Source: [`effect/pure-steps-at-module-scope`](./.adhere/rules/effect/pure-steps-at-module-scope/RULE.md).
+
+</details>
+
+<a id="adhere-rule-effect-repeat-with-a-schedule"></a>
+
+<details>
+<summary><strong>Effect code that polls, waits between tries, or tries again must give a <code>Schedule</code> to <code>Effect.repeat</code> or <code>Effect.retry</code>, never write a loop that sleeps, counts its tries, or compares the clock with a deadline.</strong> <code>effect/repeat-with-a-schedule</code></summary>
+
+A schedule says how often and for how long in one value. A loop spreads the
+same thing over a deadline, a condition, a sleep, and a variable that is
+assigned again, and each of them can be wrong on its own.
+
+A loop over items, such as pages of an API, is not about time, and is out of
+scope. So is code that uses no Effect.
+
+<a id="adhere-heading-effect-repeat-with-a-schedule-must"></a>
+
+##### Must
+
+```ts
+const settled = (job: JobId, wait: Duration.Input) =>
+  jobs.status(job).pipe(
+    Effect.repeat({
+      while: ({ isRunning }) => isRunning,
+      schedule: Schedule.spaced("1 second").pipe(Schedule.upTo({ duration: wait })),
+    }),
+  );
+```
+
+<a id="adhere-heading-effect-repeat-with-a-schedule-never"></a>
+
+##### Never
+
+```ts
+const settled = Effect.fnUntraced(function* (job: JobId, seconds: number) {
+  const until = (yield* Clock.currentTimeMillis) + seconds * 1_000;
+  let status = yield* jobs.status(job);
+  while (status.isRunning && (yield* Clock.currentTimeMillis) < until) {
+    yield* Effect.sleep("1 second");
+    status = yield* jobs.status(job);
+  }
+  return status;
+});
+```
+
+Source: [`effect/repeat-with-a-schedule`](./.adhere/rules/effect/repeat-with-a-schedule/RULE.md).
+
+</details>
+
+<a id="adhere-rule-effect-tests-swap-layers"></a>
+
+<details>
+<summary><strong>A test of an Effect service must call the service through its own layer, with the layers behind it replaced, never call a bare function and provide the services behind it one by one with <code>Effect.provideService</code>, or patch a module or a global.</strong> <code>effect/tests-swap-layers</code></summary>
+
+A test that goes through the service's layer checks what a caller gets, wiring
+included, and keeps passing when the code inside is laid out differently. A
+test that provides a function's dependencies one by one, or patches a module,
+knows how the code is built and breaks with it.
+
+A test of a pure function needs no layer, and one of the outermost server or
+client can replace the network under it. Those are out of scope.
+
+<a id="adhere-heading-effect-tests-swap-layers-must"></a>
+
+##### Must
+
+```ts
+const layerAnswering = (quotes: ReadonlyArray<Quote>) =>
+  Rates.layer.pipe(
+    Layer.provide(Layer.succeed(RatesClient, { latest: () => Effect.succeed(quotes) })),
+  );
+
+it.effect("converts at the listed rate", () =>
+  Effect.gen(function* () {
+    const rates = yield* Rates;
+    const converted = yield* rates.convert(Money.usd(10), "EUR");
+    assert.deepStrictEqual(converted, Money.eur(9));
+  }).pipe(Effect.provide(layerAnswering([{ currency: "EUR", rate: 0.9 }]))),
+);
+```
+
+<a id="adhere-heading-effect-tests-swap-layers-never"></a>
+
+##### Never
+
+```ts
+const convertWith = (quotes: unknown) =>
+  convert(Money.usd(10), "EUR").pipe(
+    Effect.provideService(HttpClient.HttpClient, answering(quotes)),
+    Effect.provideService(Cache, { remember: ({ load }) => load }),
+  );
+
+test("converts at the listed rate", async () => {
+  const converted = await Effect.runPromise(convertWith(QUOTES));
+  expect(converted).toEqual(Money.eur(9));
+});
+```
+
+Source: [`effect/tests-swap-layers`](./.adhere/rules/effect/tests-swap-layers/RULE.md).
+
+</details>
+
+<a id="adhere-rule-effect-transport-behind-a-client"></a>
+
+<details>
+<summary><strong>A service that answers questions of the domain must reach an external HTTP API or SDK through a client of its own, a separate service or module, never hold the transport itself, which is how a request is sent and decoded, its timeout, its retries and backoff, and the mapping of its errors.</strong> <code>effect/transport-behind-a-client</code></summary>
+
+A reader who wants to know which exchange rate the service picks should not
+have to read past a retry schedule to find out. The client is one module that
+knows the address, how a request is sent, how long to wait, when to try again,
+and what an unanswered request is called. The service asks it a question and
+decides what the answer means.
+
+A file breaks the rule when it does both: it sends requests with a timeout, a
+retry or an error mapping, and it also decides something about the domain,
+such as which market is open, whether an answer is complete, or what to keep in
+a cache.
+
+These do not break the rule:
+
+- The client itself: a module whose operations each send one request and give
+  back its decoded answer. Timeouts, retries, and error mapping belong there.
+- A store over a client that is already a service, such as `SqlClient` or a
+  key-value namespace, that turns its errors into one of its own.
+- A script, a smoke check, or a deploy step that calls an address to see whether
+  it answers. It is no service.
+- A retry of the domain's own, such as looking again for a record that was
+  written a moment ago.
+
+<a id="adhere-heading-effect-transport-behind-a-client-must"></a>
+
+##### Must
+
+```ts
+// RatesClient.ts: how the API is asked.
+const make = Effect.gen(function* () {
+  const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
+
+  const latest = Effect.fn("RatesClient.latest")(
+    (base: Currency) =>
+      http.get(`${API_URL}/latest/${base}`).pipe(
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(Quotes)),
+      ),
+    Effect.timeout("10 seconds"),
+    Effect.retry({ times: 2, schedule: Schedule.exponential("1 second") }),
+    Effect.mapError((cause) => new RatesUnavailable({ cause })),
+  );
+
+  return RatesClient.of({ latest });
+});
+
+// Rates.ts: what the answer means.
+const make = Effect.gen(function* () {
+  const client = yield* RatesClient;
+
+  const convert = Effect.fn("Rates.convert")(function* (amount: Money, to: Currency) {
+    const quotes = yield* client.latest(amount.currency);
+    const rate = yield* rateFor(quotes, to);
+    return Money.scale(amount, rate, to);
+  });
+
+  return Rates.of({ convert });
+});
+```
+
+<a id="adhere-heading-effect-transport-behind-a-client-never"></a>
+
+##### Never
+
+```ts
+// Rates.ts: how the API is asked and what the answer means, in one place.
+const make = Effect.gen(function* () {
+  const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
+
+  const ask = <A, I>(path: string, answer: Schema.Codec<A, I>) =>
+    http.get(`${API_URL}${path}`).pipe(
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(answer)),
+      Effect.timeout("10 seconds"),
+      Effect.retry({ times: 2, schedule: Schedule.exponential("1 second") }),
+      Effect.mapError((cause) => new RatesUnavailable({ cause })),
+    );
+
+  const convert = Effect.fn("Rates.convert")(function* (amount: Money, to: Currency) {
+    const quotes = yield* ask(`/latest/${amount.currency}`, Quotes);
+    const quote = quotes.find((listed) => listed.currency === to && !listed.isSuspended);
+    if (quote === undefined) return yield* new UnknownCurrency({ currency: to });
+    return Money.scale(amount, quote.rate, to);
+  });
+
+  return Rates.of({ convert });
+});
+```
+
+Source: [`effect/transport-behind-a-client`](./.adhere/rules/effect/transport-behind-a-client/RULE.md).
 
 </details>
 
