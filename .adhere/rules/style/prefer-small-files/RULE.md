@@ -1,6 +1,7 @@
 ---
 description: A file should be small and focused, with one primary responsibility, and should not mix unrelated concerns.
 threshold: 0.8
+include: {"names": ["*.ts", "*.tsx", "*.mts", "*.cts"]}
 ---
 
 A guideline, so its description and its headings say should and should not. A

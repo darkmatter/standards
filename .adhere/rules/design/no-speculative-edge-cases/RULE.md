@@ -1,5 +1,6 @@
 ---
 description: Code should handle only the cases its real inputs produce, and should not handle edge cases those inputs do not produce, such as unused corners of a format or a recheck of what the program's own code already guarantees.
+include: {"names": ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx"]}
 ---
 
 Every branch for a case that does not happen is code someone has to read, test,

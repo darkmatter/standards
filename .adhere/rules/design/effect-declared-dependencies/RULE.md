@@ -1,6 +1,6 @@
 ---
 description: Effect code must obtain each dependency from its context, as a yielded service, `Config`, or platform service, and must never read it from `process`, `globalThis`, or module scope, take a service or `Context` as a parameter, or create a service class inside a function.
-include: {"content": ["from [\"'](?:effect|@effect/)"]}
+include: {"names": ["*.ts", "*.tsx", "*.mts", "*.cts"], "content": ["from [\"'](?:effect|@effect/)"]}
 excludeIf: ["a read of `process` in a file that runs itself as a program, passing its main Effect to `BunRuntime.runMain`"]
 ---
 

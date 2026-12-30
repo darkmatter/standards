@@ -63,6 +63,7 @@ const locate = (specifier: string, file: string): string => {
 export default defineRule({
   description:
     "A function whose name does not say what it acts on, such as `map`, `create`, or `get`, should be called through a name for its module, as `Option.map`, `User.create`, or `Cache.get`, and should not be imported by its own name; a name that says it, such as `parseOrder`, is imported as it is. `imports` says where each imported module is: a path in this repository, or `node_modules` for an installed package.",
+  include: { names: ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx"] },
   excludeIf: [
     "an import of a type, a class, a component, or a constant, rather than a function",
   ],

@@ -1,5 +1,6 @@
 ---
 description: A condition that combines several distinct checks should be named by a predicate function or constant that states the idea, and should not be written inline where its result is used.
+include: {"names": ["*.ts", "*.tsx", "*.mts", "*.cts"]}
 ---
 
 People read code top to bottom more easily than left to right. A condition

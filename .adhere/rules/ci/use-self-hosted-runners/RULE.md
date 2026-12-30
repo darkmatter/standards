@@ -1,5 +1,6 @@
 ---
 description: A workflow job in a private repository must run on a self-hosted runner label (linux, macos, arc, arc-dind, kvm, or arc-kvm), never on a GitHub-hosted runner such as ubuntu-latest. Jobs in public repositories may use any runner. In a private repository, a job that publishes to npm through npm trusted publishing may name a GitHub-hosted label that no self-hosted runner available to the repository carries, such as ubuntu-24.04, with a comment beside runs-on saying why.
+include: {"names": ["*.yaml", "*.yml"], "content": ["runs-on"]}
 ---
 
 The organization runs its own runners, labeled `linux`, `macos`, `arc`,
